@@ -143,6 +143,29 @@ The [example](../examples/minimal.rs) and [re-export tests](../tests/reexports.r
 
 The facade version represents its own re-export API and feature graph, not the kernel's version or a global SVOD version. Keep compatible Cargo version ranges pointing to each component. A compatible upstream patch can be resolved by a consumer's lockfile update without a new facade release. Changes that require a new minimum version, a breaking component range, a changed re-export or feature graph require evaluating and updating the facade. When a contract changes, determine affected dependents from their Cargo and runtime plugin manifests; release only affected crates, in dependency order. Do not automatically bump all components together.
 
+## Pin or override an individual component
+
+Cargo features are additive names, not parameterized version selections. The facade declares the supported version range for each component. Once the registry releases are available, a downstream product can constrain a specific compatible component without changing the others:
+
+```toml
+[dependencies]
+svod = { package = "svod-platform", version = "0.1", features = ["auth"] }
+svod-plugin-auth = "=0.5.1"
+```
+
+The example version is illustrative, not a claim that it has been published. The direct dependency constrains the registry resolution to that version when it satisfies all compatible ranges. For an application, normally keep a committed `Cargo.lock` and update a single component with `cargo update -p svod-plugin-auth --precise 0.5.1`.
+
+To test a local alternative for a registry component, declare the patch at the root of your product's Cargo workspace:
+
+```toml
+[patch.crates-io]
+svod-plugin-auth = { path = "../svod-plugin-auth" }
+# Or temporarily replace the shared kernel for all compatible consumers:
+svod-kernel = { path = "../svod-kernel" }
+```
+
+Keep each checkout's `package.version` compatible with the selected ranges and update the corresponding lockfile entry if Cargo does not select the local candidate. This changes registry resolution across the workspace, including transitive dependencies; it does not override an existing direct local path dependency. When working entirely from source using the sibling-path facade, change the relevant sibling checkout instead. A breaking version range (for example auth 0.6 when the facade requires 0.5) requires updating the facade and any other incompatible consumers.
+
 Once the components are available in the registry, Cargo's package normalization replaces local path references with the corresponding registry version constraints. Publish prerequisite crates before dependents and verify a clean registry-only consumer build. Avoid mixing a registry facade with direct Git or local-path versions of the same kernel in one product: those sources can give incompatible duplicate types even when version numbers match. Select one source consistently (or use a coordinated Cargo patch) and inspect `cargo tree -i svod-kernel` and `cargo tree -d` for duplicate instances.
 
 For application deployments, check in the product's lockfile and validate the selected runtime plugin manifests, ports, API compatibility and migrations before rolling out an update.
