@@ -1,0 +1,108 @@
+[package]
+name = "svod-platform"
+version = "0.1.0"
+edition = "2024"
+description = "Feature-selectable Rust facade for SVOD platform components and plugin tools."
+license = "Apache-2.0"
+repository = "https://github.com/svod-platform/svod-platform"
+readme = "README.md"
+
+[lib]
+name = "svod"
+
+[features]
+# Keep the default small. SDK-only or protocol-only callers can opt out of the kernel.
+default = ["kernel", "tracing"]
+
+kernel = ["dep:svod-kernel", "tracing"]
+tracing = ["dep:svod-tracing"]
+host = ["dep:svod-host", "kernel"]
+
+# Static plugin features make the corresponding modules available for explicit
+# registration; standard providers for required runtime ports are exposed too.
+auth = ["dep:svod-plugin-auth", "kernel", "settings"]
+rbac = ["dep:svod-plugin-rbac", "kernel", "auth"]
+audit = ["dep:svod-plugin-audit", "kernel"]
+cache-redis = ["dep:svod-plugin-cache-redis", "kernel"]
+files-s3 = ["dep:svod-plugin-files-s3", "kernel"]
+jobs-pg = ["dep:svod-plugin-jobs-pg", "kernel"]
+scheduler = ["dep:svod-plugin-scheduler", "kernel", "jobs-pg"]
+settings = ["dep:svod-plugin-settings", "kernel"]
+observability = ["dep:svod-plugin-observability", "kernel"]
+eventbus = ["dep:svod-plugin-eventbus", "kernel", "jobs-pg"]
+notifications = ["dep:svod-plugin-notifications", "kernel"]
+notifications-static-channels = ["notifications", "svod-plugin-notifications/static-channels"]
+event-notifications = ["dep:svod-plugin-event-notifications", "kernel", "auth", "rbac", "eventbus", "notifications"]
+sse = ["dep:svod-plugin-sse", "kernel", "auth", "rbac", "eventbus"]
+plugin-host = ["dep:svod-plugin-host", "kernel", "rbac", "auth", "jobs-pg", "eventbus", "cache-redis", "sdk", "protocol"]
+plugin-host-providers = ["plugin-host", "auth", "notifications", "svod-plugin-host/providers"]
+plugin-host-ui = ["dep:svod-plugin-host-ui", "kernel", "plugin-host", "rbac"]
+graphql = ["dep:svod-plugin-graphql", "kernel", "plugin-host", "rbac"]
+history = ["dep:svod-plugin-history", "kernel", "plugin-host", "rbac", "jobs-pg"]
+catalog = ["dep:svod-plugin-catalog", "kernel"]
+platform-api = ["dep:svod-plugin-platform-api", "kernel"]
+i18n = ["dep:svod-plugin-i18n", "kernel"]
+
+# Development tools do not require the kernel unless it is explicitly enabled.
+sdk = ["dep:svod-plugin-sdk", "protocol", "tracing"]
+protocol = ["dep:svod-plugin-protocol"]
+sdk-codegen = ["dep:svod-plugin-sdk-codegen"]
+
+# Build every public component, including the two upstream optional Cargo features.
+# This is a compilation convenience, not a preconfigured application or a recommended
+# deployment profile.
+full = [
+    "kernel", "tracing", "host",
+    "auth", "rbac", "audit", "cache-redis", "files-s3", "jobs-pg",
+    "scheduler", "settings", "observability", "eventbus", "notifications",
+    "notifications-static-channels", "event-notifications", "sse",
+    "plugin-host", "plugin-host-providers", "plugin-host-ui",
+    "graphql", "history", "catalog", "platform-api", "i18n",
+    "sdk", "protocol", "sdk-codegen",
+]
+
+[dependencies]
+# Sibling paths support coordinated source development. Cargo uses the version
+# requirement in the packaged manifest. Crates are versioned independently.
+svod-kernel = { version = "0.4", path = "../svod-kernel", optional = true }
+svod-tracing = { version = "0.1", path = "../svod-tracing", optional = true }
+svod-host = { version = "0.4", path = "../svod-host", optional = true }
+
+svod-plugin-auth = { version = "0.5", path = "../svod-plugin-auth", optional = true }
+svod-plugin-rbac = { version = "0.1", path = "../svod-plugin-rbac", optional = true }
+svod-plugin-audit = { version = "0.1", path = "../svod-plugin-audit", optional = true }
+svod-plugin-cache-redis = { version = "0.3", path = "../svod-plugin-cache-redis", optional = true }
+svod-plugin-files-s3 = { version = "0.4", path = "../svod-plugin-files-s3", optional = true }
+svod-plugin-jobs-pg = { version = "0.3", path = "../svod-plugin-jobs-pg", optional = true }
+svod-plugin-scheduler = { version = "0.1", path = "../svod-plugin-scheduler", optional = true }
+svod-plugin-settings = { version = "0.4", path = "../svod-plugin-settings", optional = true }
+svod-plugin-observability = { version = "0.1", path = "../svod-plugin-observability", optional = true }
+svod-plugin-eventbus = { version = "0.4", path = "../svod-plugin-eventbus", optional = true }
+svod-plugin-notifications = { version = "0.4", path = "../svod-plugin-notifications", default-features = false, optional = true }
+svod-plugin-event-notifications = { version = "0.1", path = "../svod-plugin-event-notifications", optional = true }
+svod-plugin-sse = { version = "0.1", path = "../svod-plugin-sse", optional = true }
+svod-plugin-host = { version = "0.1", path = "../svod-plugin-host", optional = true }
+svod-plugin-host-ui = { version = "0.1", path = "../svod-plugin-host-ui", optional = true }
+svod-plugin-graphql = { version = "0.1", path = "../svod-plugin-graphql", optional = true }
+svod-plugin-history = { version = "0.1", path = "../svod-plugin-history", optional = true }
+svod-plugin-catalog = { version = "0.5", path = "../svod-plugin-catalog", optional = true }
+svod-plugin-platform-api = { version = "0.4", path = "../svod-plugin-platform-api", optional = true }
+svod-plugin-i18n = { version = "0.4", path = "../svod-plugin-i18n", optional = true }
+
+svod-plugin-sdk = { version = "0.2", path = "../svod-plugin-sdk", optional = true }
+svod-plugin-protocol = { version = "0.2", path = "../svod-plugin-protocol", optional = true }
+svod-plugin-sdk-codegen = { version = "0.1", path = "../svod-plugin-sdk-codegen", optional = true }
+
+[dev-dependencies]
+anyhow = "1"
+async-trait = "0.1"
+axum = "0.8.9"
+tokio = { version = "1.55.0", features = ["macros", "rt-multi-thread", "net"] }
+utoipa = "6"
+
+[[example]]
+name = "minimal"
+required-features = ["host", "platform-api"]
+
+[package.metadata.docs.rs]
+all-features = true

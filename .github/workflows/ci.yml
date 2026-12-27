@@ -1,0 +1,83 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: svod-platform
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: svod-platform
+          persist-credentials: false
+
+      # Cargo resolves local optional dependencies when creating its lockfile.
+      # Use only the 26 public upstream repositories, with no private token.
+      # Tracking their main branches detects integration drift. The actual
+      # application should pin a compatible set for reproducible deployments.
+      - name: Checkout public sibling crates
+        working-directory: .
+        shell: bash
+        run: |
+          set -euo pipefail
+          repos=(
+            svod-tracing svod-kernel svod-host
+            svod-plugin-auth svod-plugin-rbac svod-plugin-audit
+            svod-plugin-cache-redis svod-plugin-files-s3 svod-plugin-jobs-pg
+            svod-plugin-scheduler svod-plugin-settings svod-plugin-observability
+            svod-plugin-eventbus svod-plugin-event-notifications svod-plugin-notifications svod-plugin-sse
+            svod-plugin-graphql svod-plugin-history svod-plugin-catalog svod-plugin-platform-api svod-plugin-i18n
+            svod-plugin-host svod-plugin-host-ui
+            svod-plugin-sdk svod-plugin-protocol svod-plugin-sdk-codegen
+          )
+          for repo in "${repos[@]}"; do
+            git clone --depth 1 --branch main "https://github.com/svod-platform/${repo}.git" "$repo"
+            printf '%s %s\n' "$repo" "$(git -C "$repo" rev-parse HEAD)"
+          done
+
+      - name: Native build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libpq-dev protobuf-compiler cmake pkg-config
+
+      - name: Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: svod-platform
+
+      - name: Format facade
+        run: cargo fmt -- --check
+
+      - name: Feature isolation
+        run: |
+          cargo check --lib --no-default-features
+          cargo check --lib --no-default-features --features sdk
+          cargo check --lib --no-default-features --features sdk-codegen
+          cargo check --lib --no-default-features --features i18n
+
+      - name: Default feature tests
+        run: cargo test --lib --tests
+
+      - name: Full feature check
+        run: cargo check --all-targets --all-features
+
+      - name: Full feature tests
+        run: cargo test --lib --tests --all-features
